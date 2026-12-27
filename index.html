@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study app</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#151417;--ink:#F4F2F7;--soft:#A5A1AE;--line:#3A3642;--edge:#6B6576;--fill:#7C3AED;--purple:#B794F6;--tint:#2A1B4A;--red:#FF8A7A}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 'Schibsted Grotesk',system-ui,sans-serif;overflow-wrap:anywhere}
+#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+h1,p{margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:10px;background:transparent;font-size:16px}
+button.main{border:0;background:var(--fill);color:#fff;font-weight:600;padding:0 26px}
+button.quiet{border:0;color:var(--soft);padding:0 8px}
+button.on{border-color:var(--purple);background:var(--tint)}
+button.icon{width:48px;padding:0;border:0;display:grid;place-items:center;flex:none}
+button:disabled{opacity:.45;cursor:default}
+@media(hover:hover){button:hover:not(:disabled){border-color:var(--edge)}button.main:hover:not(:disabled){background:#8B4DF5}button.quiet:hover{color:var(--ink)}}
+:focus-visible{outline:3px solid #C4A7FF;outline-offset:2px}
+input,textarea,select{border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
+.soft{color:var(--soft);font-size:15px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.apart{justify-content:space-between}
+.stack{display:flex;flex-direction:column}
+.bar{flex:1;height:6px;border-radius:3px;background:#2A2730;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--fill)}
+.top{padding:16px 24px 0}
+.top .name{font-weight:600;font-size:17px;flex:1}
+.wide{width:100%;max-width:840px;margin:0 auto;padding:40px 24px}
+.middle{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 24px 72px}
+.question{width:100%;max-width:680px;margin:0 auto;gap:32px}
+.ask{font-size:clamp(24px,4vw,36px);line-height:1.3;font-weight:500;letter-spacing:-.01em;text-wrap:balance}
+.answer{width:100%;height:64px;padding:0 20px;border-width:2px;font-size:22px}
+.answer.good{border-color:var(--purple)}
+.foot{min-height:52px;flex-wrap:nowrap}
+.choice{width:100%;min-height:60px;padding:12px 20px;border:2px solid var(--line);border-radius:12px;background:var(--panel);font-size:19px;text-align:left;display:flex;align-items:center;gap:18px}
+.choice b{color:var(--soft);font-size:16px;font-weight:600}
+.choice.good{border-color:var(--purple);background:var(--tint)}
+.right{color:var(--purple);font-weight:600}
+.set{padding:22px 0;border-top:1px solid var(--line);gap:14px}
+.card{width:100%;min-height:min(420px,56vh);padding:28px;border-radius:16px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:24px;touch-action:pan-y}
+.cols{display:flex;flex-wrap:wrap;gap:40px}
+.cols>*{flex:1 1 320px}
+.pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;padding:14px 0;border-bottom:1px solid var(--line)}
+.pair b{font-weight:600}
+.bad{color:var(--red)}
+#note{position:fixed;left:16px;right:16px;bottom:16px;margin:0 auto;max-width:560px;padding:14px 18px;border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
+@media(hover:none){.keys{display:none}}
+@media(max-width:560px){.top{padding:12px 12px 0}.wide{padding:28px 16px}.middle{padding:24px 16px 40px;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><main class="wide"><p class="soft">Loading your sets…</p></main></div>
+<div id="note" role="status" hidden></div>
+<script type="module">
+/* ---------- small helpers ---------- */
+const app = document.getElementById('app');
+const note = document.getElementById('note');
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+// Build an element: el('button', {class, onclick, ...}, child, child...)
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value == null) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'value') node.value = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  node.append(...kids.flat().filter((k) => k != null && k !== false));
+  return node;
+}
+function icon(path) {
+  const box = document.createElement('span');
+  box.style.display = 'grid';
+  box.innerHTML = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+  return box;
+}
+const CLOSE = 'M5 5l12 12M17 5L5 17', LEFT = 'M18 11H4M10 5l-6 6 6 6', RIGHT = 'M4 11h14M12 5l6 6-6 6';
+
+function shuffled(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+// A button that asks once more before doing something that can't be undone
+function sureButton(label, question, action, cls = 'quiet') {
+  let armed = false;
+  const b = el('button', { type: 'button', class: cls, onclick: () => {
+    if (armed) return action();
+    armed = true; b.textContent = question; b.classList.add('bad');
+  }, onblur: () => { armed = false; b.textContent = label; b.classList.remove('bad'); } }, label);
+  return b;
+}
+function say(text) { note.textContent = text; note.hidden = !text; }
+
+/* ---------- saving ----------
+   sets[id] = {name, cards: [{id, t, d}], made}
+   prog[id] = {t: {cardId: level}, d: {cardId: level}, opts: {side, shuffle, mix}}
+   "t" is progress answering with the term, "d" answering with the definition. */
+const sets = {}, prog = {};
+const kinds = { sets, prog };
+let refs = null;      // the signed-in person's two database collections
+let loaded = false;
+const queue = {};     // one waiting write per document
+
+function merge(a, b) {
+  for (const k in b) {
+    if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k])) a[k] = merge(a[k] || {}, b[k]);
+    else a[k] = b[k];
+  }
+  return a;
+}
+// change = {set: data} | {update: partial} | {remove: true}
+function save(kind, id, change, wait = 0) {
+  if (!refs) return;
+  const key = kind + '/' + id;
+  const job = queue[key] ||= { kind, id };
+  if (change.update && job.next?.set) merge(job.next.set, structuredClone(change.update));
+  else if (change.update && job.next?.update) merge(job.next.update, structuredClone(change.update));
+  else job.next = structuredClone(change);
+  clearTimeout(job.timer);
+  job.timer = setTimeout(() => flush(key), wait);
+}
+async function flush(key) {
+  const job = queue[key];
+  if (!job || job.busy || !job.next) return;
+  clearTimeout(job.timer);
+  const change = job.next;
+  job.next = null; job.busy = true;
+  let failed = null;
+  try {
+    const doc = refs[job.kind].doc(job.id);
+    if (change.remove) await doc.delete();
+    else if (change.set) await doc.set(change.set);
+    else await doc.update(change.update);
+    if (job.tries) say('');
+    job.tries = 0;
+  } catch (e) { failed = e || {}; }
+  job.busy = false;
+  if (failed) {
+    job.tries = (job.tries || 0) + 1;
+    // keep the unsaved change, with anything newer on top, and try again
+    if (!job.next) job.next = change;
+    else if (job.next.update) {
+      if (change.set) job.next = { set: merge(change.set, job.next.update) };
+      else if (change.update) job.next = { update: merge(change.update, job.next.update) };
+    }
+    if (failed.code === 'quota_exceeded') say('Storage is full, so this wasn’t saved. Delete a set you don’t need.');
+    else say('Not saved yet. Keep this page open and it will keep trying.');
+    if (job.tries < 30) job.timer = setTimeout(() => flush(key), Math.min(30000, 1500 * job.tries));
+  } else if (job.next) flush(key);
+  else delete queue[key];
+}
+addEventListener('visibilitychange', () => { if (document.hidden) Object.keys(queue).forEach(flush); });
+
+function progress(id) {
+  const p = prog[id] ||= {};
+  p.t ||= {}; p.d ||= {};
+  p.opts = { side: 't', shuffle: true, mix: false, ...p.opts };
+  return p;
+}
+const known = new Set();   // progress documents that already exist in the database
+function saveProgress(id, partial) {
+  if (known.has(id)) save('prog', id, { update: partial }, 600);
+  else { known.add(id); save('prog', id, { set: prog[id] }, 600); }
+}
+
+/* ---------- sign-in and sync (Firebase) ----------
+   config.js holds your project's settings. They identify the project and are
+   safe to be public: the database rules decide who can read what. */
+const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+let auth, authLib, db, fire, stops = [];
+
+function screen(title, text, ...extra) {
+  leave?.(); leave = keys = null;
+  show('gate', el('main', { class: 'middle' }, el('div', { class: 'question stack', style: 'gap:24px' },
+    el('h1', { class: 'ask' }, title), text && el('p', { class: 'soft', style: 'font-size:18px' }, text), extra)));
+}
+async function readConfig() {
+  const text = await (await fetch('config.js', { cache: 'no-store' })).text();
+  const config = {};
+  // skip commented lines, then pick out the settings however they were pasted
+  for (const m of text.replace(/^\s*\/\/.*$/gm, '').matchAll(/["']?(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId)["']?\s*:\s*["']([^"']+)["']/g)) config[m[1]] = m[2];
+  return config;
+}
+async function start() {
+  if (location.protocol === 'file:') return screen('Open this from your website', 'Signing in only works once these files are on GitHub Pages, not from a file on your computer.');
+  let config = {};
+  try { config = await readConfig(); } catch {}
+  if (!config.apiKey || !config.projectId || !config.authDomain) return screen('One step left: config.js', 'Paste your Firebase settings into config.js on GitHub, commit the change, wait a minute, then reload this page.');
+  try {
+    const [appLib, a, f] = await Promise.all(['app', 'auth', 'firestore'].map((n) => import(SDK + 'firebase-' + n + '.js')));
+    authLib = a; fire = f;
+    const project = appLib.initializeApp(config);
+    auth = a.getAuth(project);
+    db = f.initializeFirestore(project, { localCache: f.persistentLocalCache({ tabManager: f.persistentMultipleTabManager() }) });
+  } catch (e) {
+    console.error(e);
+    return screen('Couldn’t start the app', 'Check your internet connection and reload. If it keeps happening, check that config.js has your settings exactly as Firebase shows them.');
+  }
+  authLib.onAuthStateChanged(auth, (user) => {
+    stops.forEach((stop) => stop()); stops = [];
+    loaded = false; refs = null;
+    for (const kind of [sets, prog]) for (const id in kind) delete kind[id];
+    known.clear(); say('');
+    if (user) connect(user.uid);
+    else signInScreen();
+  });
+}
+const SIGN_IN_HELP = {
+  'auth/unauthorized-domain': () => 'Firebase doesn’t recognize this website yet. In Firebase, open Authentication, Settings, Authorized domains, and add ' + location.hostname,
+  'auth/operation-not-allowed': () => 'Google sign-in isn’t turned on yet. In Firebase, open Authentication, Sign-in method, and enable Google.',
+  'auth/configuration-not-found': () => 'Google sign-in isn’t turned on yet. In Firebase, open Authentication, Sign-in method, and enable Google.',
+  'auth/popup-blocked': () => 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.',
+  'auth/network-request-failed': () => 'Couldn’t reach Google. Check your internet connection and try again.'
+};
+function signInScreen(problem = '') {
+  const button = el('button', { class: 'main', onclick: async () => {
+    button.disabled = true;
+    try { await authLib.signInWithPopup(auth, new authLib.GoogleAuthProvider()); }
+    catch (e) {
+      const closed = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code);
+      signInScreen(closed ? '' : SIGN_IN_HELP[e.code]?.() || 'Sign-in didn’t work (' + (e.code || e.message) + '). Try again.');
+    }
+  } }, 'Sign in with Google');
+  screen('Study app', 'Sign in to see your sets on any device.', problem && el('p', { class: 'bad', role: 'alert' }, problem), el('div', {}, button));
+}
+// One collection, with the few operations the rest of the app uses
+function collection(path, mergeSets) {
+  // Firebase keeps an unsent save on this device and sends it when it can,
+  // so there's no need to wait. Only a refused save is an error.
+  const send = (promise) => { promise.catch(saveFailed); };
+  return {
+    listen: (next, error) => fire.onSnapshot(fire.collection(db, path), { includeMetadataChanges: true }, next, error),
+    doc: (id) => {
+      const ref = fire.doc(db, path, id);
+      return {
+        set: async (data) => send(fire.setDoc(ref, data, { merge: mergeSets })),
+        update: async (data) => send(fire.setDoc(ref, data, { merge: true })),
+        delete: async () => send(fire.deleteDoc(ref))
+      };
+    }
+  };
+}
+function saveFailed(e) {
+  console.error(e);
+  say(e.code === 'resource-exhausted' ? 'You’ve hit today’s free save limit. Try again tomorrow.'
+    : e.code === 'permission-denied' ? 'That didn’t save: the database rules refused it. Check the rules in Firebase.'
+    : 'That didn’t save (' + (e.code || e.message) + ').');
+}
+function connect(uid) {
+  screen('Loading your sets…', '');
+  refs = { sets: collection('users/' + uid + '/sets', false), prog: collection('users/' + uid + '/progress', true) };
+  const ready = {};
+  const slow = setTimeout(() => { if (!loaded) say('Still trying to reach your saved sets…'); }, 10000);
+  const failed = (e) => {
+    clearTimeout(slow); console.error(e);
+    if (e.code === 'permission-denied') screen('The database said no', 'In Firebase, open Firestore, then Rules. Paste in the rules from the setup steps, press Publish, then reload this page.');
+    else if (!loaded) screen('Couldn’t load your sets', 'Reload the page to try again. If you just made the database, give it a minute. (' + (e.code || e.message) + ')');
+    else say('Lost the connection to your sets. Reload the page to reconnect.');
+  };
+  for (const kind of ['sets', 'prog']) {
+    stops.push(refs[kind].listen((snap) => {
+      for (const c of snap.docChanges()) {
+        const id = c.doc.id, waiting = queue[kind + '/' + id]?.next;
+        if (c.type === 'removed') { if (!waiting) { delete kinds[kind][id]; if (kind === 'prog') known.delete(id); } continue; }
+        const data = c.doc.data();
+        if (kind === 'prog') {
+          known.add(id);
+          if (waiting) merge(data, structuredClone(waiting.update || waiting.set || {}));
+          prog[id] = Object.assign(prog[id] || {}, data);
+        } else if (!waiting) sets[id] = data;
+      }
+      // An empty copy from this device's own cache doesn't prove there are no sets
+      if (kind === 'prog' || !snap.metadata.fromCache || snap.size) ready[kind] = true;
+      if (!loaded && ready.sets && ready.prog) { loaded = true; clearTimeout(slow); say(''); route(); }
+      else if (loaded && view === 'home' && snap.docChanges().length) home();
+    }, failed));
+  }
+}
+async function signOut() {
+  Object.keys(queue).forEach(flush);
+  await authLib.signOut(auth);
+  history.replaceState(null, '', location.pathname);
+}
+
+/* ---------- checking typed answers ---------- */
+function clean(text) {
+  let s = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+  s = s.replace(/[‘’'"“”!?;:()\[\]]/g, '')
+       .replace(/[.,](?!\d)/g, ' ')                  // keep 3.14 and 1,000
+       .replace(/(\p{L})[-–—/](?=\p{L})/gu, '$1 ')     // keep the minus in -5
+       .replace(/\s+/g, ' ').trim();
+  return s.replace(/^(the|an|a) (?=\S)/, '') || text.trim().toLowerCase();
+}
+// Number of single-letter slips between two words (a swapped pair counts once)
+function slips(a, b) {
+  let before = [], last = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const now = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1];
+      now[j] = Math.min(last[j] + 1, now[j - 1] + 1, last[j - 1] + (same ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) now[j] = Math.min(now[j], before[j - 2] + 1);
+    }
+    before = last; last = now;
+  }
+  return last[b.length];
+}
+const symbols = (s) => s.replace(/[\p{L}\p{M}\s]/gu, '');   // digits and signs must match exactly
+const allowed = (n) => n <= 3 ? 0 : n <= 7 ? 1 : n <= 14 ? 2 : 3;
+
+// Returns 'exact', 'typo' or 'no'
+function check(given, answers, others) {
+  const g = clean(given);
+  if (!g) return 'no';
+  let best = Infinity;
+  for (const answer of answers) {
+    for (const form of new Set([clean(answer), clean(answer.replace(/\([^)]*\)/g, ' '))])) {
+      if (!form) continue;
+      const d = slips(g, form);
+      if (d === 0) return 'exact';
+      if (symbols(g) === symbols(form) && d <= allowed(form.length)) best = Math.min(best, d);
+    }
+  }
+  if (best === Infinity) return 'no';
+  // As close to a different answer in this set? Then it isn't just a typo.
+  return others.some((o) => slips(g, clean(o)) <= best) ? 'no' : 'typo';
+}
+const isLong = (text) => text.length > 45 || text.trim().split(/\s+/).length > 6;
+
+/* ---------- moving between screens ---------- */
+let view = '', keys = null, leave = null, draft = null;
+function go(hash) {
+  if (location.hash === hash || (!hash && !location.hash)) route();
+  else location.hash = hash;
+}
+function show(name, ...nodes) { view = name; app.replaceChildren(...nodes); }
+function route() {
+  if (!loaded) return;
+  leave?.(); leave = keys = null;
+  const [, name, id] = location.hash.match(/^#(new|edit|learn|cards)(?:-(\w+))?$/) || [];
+  scrollTo(0, 0);
+  if (name === 'new') return editor(null);
+  if (name && sets[id]) return { edit: editor, learn, cards }[name](id);
+  home();
+}
+addEventListener('hashchange', route);
+addEventListener('keydown', (e) => {
+  // a held-down Enter must not skip through several questions
+  if (e.repeat && e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') return e.preventDefault();
+  if (keys && !e.ctrlKey && !e.metaKey && !e.altKey) keys(e);
+}, true);
+
+/* ---------- home ---------- */
+function home() {
+  const ids = Object.keys(sets).sort((a, b) => (sets[b].made || 0) - (sets[a].made || 0));
+  show('home', el('main', { class: 'wide' },
+    el('div', { class: 'row apart', style: 'margin-bottom:32px' },
+      el('h1', { style: 'font-size:32px;font-weight:600;letter-spacing:-.01em' }, 'Your sets'),
+      el('button', { class: ids.length ? '' : 'main', onclick: () => go('#new') }, 'New set')),
+    ids.length ? ids.map((id) => {
+      const p = progress(id), cards = sets[id].cards;
+      const done = cards.filter((c) => p[p.opts.side][c.id] >= 3).length;
+      return el('section', { class: 'set stack', 'aria-label': sets[id].name },
+        el('div', { class: 'row apart' },
+          el('div', { style: 'flex:1 1 220px' },
+            el('div', { style: 'font-size:21px;font-weight:600' }, sets[id].name),
+            el('div', { class: 'soft' }, count(cards.length, 'card'))),
+          el('div', { class: 'row' },
+            el('button', { class: 'quiet', onclick: () => go('#edit-' + id) }, 'Edit'),
+            el('button', { onclick: () => go('#cards-' + id) }, 'Flashcards'),
+            el('button', { class: 'main', onclick: () => go('#learn-' + id) }, 'Learn'))),
+        el('div', { class: 'row' }, meter(done, cards.length), el('span', { class: 'soft' }, done + ' of ' + cards.length + ' mastered')));
+    }) : el('p', { class: 'soft', style: 'font-size:18px;max-width:46ch' }, 'No sets yet. Make one by pasting a list of terms and definitions.'),
+    el('div', { class: 'row apart soft', style: 'margin-top:40px' }, el('span', {}, 'Signed in as ' + (auth.currentUser?.email || 'you')), el('button', { class: 'quiet', onclick: signOut }, 'Sign out'))));
+}
+function meter(done, total) {
+  return el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + (total ? done / total * 100 : 0) + '%' }));
+}
+
+/* ---------- new set and edit set ---------- */
+function editor(id) {
+  const old = id && sets[id];
+  if (draft?.id !== id) {
+    const text = old ? old.cards.map((c) => c.t + '\t' + c.d).join('\n') : '';
+    draft = { id, name: old ? old.name : '', text, sep: 'tab', custom: '', swapped: false, changed: false };
+  }
+  const d = draft;
+  const splitters = { tab: /\t+/, dash: /\s+[-–—]+\s+/, comma: /,\s*/ };
+  function rows() {
+    return d.text.split(/\r?\n/).filter((l) => l.trim()).map((line) => {
+      let at = -1, size = 0;
+      if (d.sep === 'custom') { at = d.custom ? line.indexOf(d.custom) : -1; size = d.custom.length; }
+      else { const m = splitters[d.sep].exec(line); if (m) { at = m.index; size = m[0].length; } }
+      let t = (at < 0 ? line : line.slice(0, at)).trim(), def = at < 0 ? '' : line.slice(at + size).trim();
+      if (d.swapped) [t, def] = [def, t];
+      return { t, d: def, ok: !!(t && def) };
+    });
+  }
+  const preview = el('div', { style: 'border-top:1px solid var(--line)' });
+  const summary = el('span');
+  const saveButton = el('button', { class: 'main', onclick: store });
+  const custom = el('input', { id: 'custom', 'aria-label': 'Your own separator', value: d.custom, style: 'width:90px;height:48px;padding:0 14px', oninput: () => { d.custom = custom.value; draw(); } });
+  const sep = el('select', { id: 'sep', style: 'height:48px;padding:0 12px', onchange: () => { d.sep = sep.value; draw(); } },
+    [['tab', 'Tab'], ['dash', 'Dash'], ['comma', 'Comma'], ['custom', 'Other']].map(([v, l]) => el('option', { value: v }, l)));
+  sep.value = d.sep;
+  const swap = el('button', { type: 'button', onclick: () => { d.swapped = !d.swapped; d.changed = true; draw(); } }, 'Swap columns');
+  const name = el('input', { id: 'setname', value: d.name, autocomplete: 'off', placeholder: 'Biology Ch. 4', style: 'width:100%;height:52px;padding:0 16px;font-size:18px', oninput: () => { d.name = name.value; d.changed = true; } });
+  let freeTab = false;   // Escape, then Tab, leaves the box
+  const list = el('textarea', { id: 'list', spellcheck: 'false', value: d.text, placeholder: 'Mitosis\tCell division that makes two identical cells', style: 'width:100%;height:340px;padding:16px;line-height:1.6;resize:vertical;tab-size:4',
+    oninput: () => { d.text = list.value; d.changed = true; draw(); },
+    onkeydown: (e) => {
+      if (e.key === 'Escape') freeTab = true;
+      else if (e.key === 'Tab' && !e.shiftKey && !freeTab) { e.preventDefault(); document.execCommand('insertText', false, '\t'); }
+      else if (e.key !== 'Shift') freeTab = false;
+    } });
+  function draw() {
+    const all = rows(), good = all.filter((r) => r.ok).length, bad = all.length - good;
+    custom.hidden = d.sep !== 'custom';
+    swap.classList.toggle('on', d.swapped);
+    swap.setAttribute('aria-pressed', d.swapped);
+    saveButton.textContent = good ? 'Save ' + count(good, 'card') : 'Save';
+    saveButton.disabled = !good;
+    summary.textContent = count(good, 'card') + (bad ? ', ' + count(bad, 'line') + ' won’t be saved' : '');
+    preview.replaceChildren(...(all.length ? all.map((r) => el('div', { class: 'pair' },
+      el('b', { class: r.t ? '' : 'bad' }, r.t || 'Missing term'),
+      el('span', { class: r.d ? '' : 'bad' }, r.d || 'Missing definition')))
+      : [el('p', { class: 'soft', style: 'padding:16px 0' }, 'Your cards will show up here.')]));
+  }
+  function store() {
+    const good = rows().filter((r) => r.ok);
+    if (!good.length) return;
+    // Cards keep their progress if either side is unchanged
+    const spare = old ? [...old.cards] : [], cards = good.map((r) => ({ id: '', t: r.t, d: r.d }));
+    for (const same of [(a, b) => a.t === b.t && a.d === b.d, (a, b) => a.t === b.t, (a, b) => a.d === b.d]) {
+      for (const c of cards) {
+        if (c.id) continue;
+        const k = spare.findIndex((o) => same(o, c));
+        if (k >= 0) c.id = spare.splice(k, 1)[0].id;
+      }
+    }
+    for (const c of cards) c.id ||= newId();
+    const data = { name: d.name.trim() || 'Untitled set', cards, made: old?.made || Date.now() };
+    if (new Blob([JSON.stringify(data)]).size > 250000) return say('That’s too big for one set. Split it into two or more.');
+    say('');
+    const key = id || newId();
+    sets[key] = data;
+    save('sets', key, { set: data });
+    draft = null;
+    go('');
+  }
+  const cancel = () => { draft = null; say(''); go(''); };
+  show('editor', el('main', { class: 'wide', style: 'max-width:1168px' },
+    el('div', { class: 'row apart', style: 'margin-bottom:28px' },
+      el('h1', { style: 'font-size:28px;font-weight:600;letter-spacing:-.01em' }, old ? 'Edit set' : 'New set'),
+      el('div', { class: 'row' },
+        old && sureButton('Delete set', 'Delete for good?', () => {
+          delete sets[id]; delete prog[id];
+          save('sets', id, { remove: true });
+          if (known.delete(id)) save('prog', id, { remove: true });
+          cancel();
+        }),
+        (() => { const ask = sureButton('Cancel', 'Discard changes?', cancel); ask.addEventListener('click', (e) => { if (!d.changed && draft) { e.stopImmediatePropagation(); cancel(); } }, true); return ask; })(),
+        saveButton)),
+    el('div', { class: 'cols' },
+      el('div', { class: 'stack', style: 'gap:20px' },
+        el('div', { class: 'stack', style: 'gap:8px' }, el('label', { for: 'setname', class: 'soft' }, 'Name'), name),
+        el('div', { class: 'stack', style: 'gap:8px' }, el('label', { for: 'list', class: 'soft' }, 'Paste your list, one card per line: term, then definition'), list),
+        el('div', { class: 'row' }, el('label', { for: 'sep' }, 'Split by'), sep, custom, swap)),
+      el('section', { 'aria-label': 'Preview' },
+        el('div', { class: 'row apart soft', style: 'margin-bottom:8px' }, el('span', {}, 'Preview'), summary), preview))));
+  draw();
+  if (!d.name) name.focus();
+}
+
+/* ---------- learn ----------
+   Levels: 0 = multiple choice next, 1 and 2 = typing, 3 = mastered.
+   Seven cards are in play at once; a miss comes back two cards later. */
+const MASTERED = 3, IN_PLAY = 7;
+function learn(id) {
+  const set = sets[id], p = progress(id);
+  let side, other, active, waiting, card, kind, options, open = false, timer, last = null, phase, miss;
+  const level = (c) => p[side][c.id] || 0;
+  leave = () => { clearTimeout(timer); flush('prog/' + id); };
+
+  function begin() {
+    clearTimeout(timer);
+    side = p.opts.side; other = side === 't' ? 'd' : 't';
+    const left = set.cards.filter((c) => level(c) < MASTERED);
+    waiting = p.opts.shuffle ? shuffled(left) : left;
+    // Cards already started come first, so stopping and coming back continues the same group
+    waiting.sort((a, b) => (level(b) > 0) - (level(a) > 0));
+    active = waiting.splice(0, IN_PLAY);
+    ask();
+  }
+  function ask() {
+    clearTimeout(timer);
+    phase = 'ask';
+    if (!active.length) return finished();
+    card = active[0];
+    const answer = card[side];
+    const valid = set.cards.filter((c) => c[other] === card[other]).map((c) => clean(c[side]));
+    const wrongs = new Map();
+    for (const c of set.cards) if (!valid.includes(clean(c[side]))) wrongs.set(clean(c[side]), c[side]);
+    kind = level(card) === 0 && wrongs.size ? 'choice' : isLong(answer) ? 'self' : 'type';
+    options = kind === 'choice' ? shuffled([answer, ...shuffled([...wrongs.values()]).slice(0, 3)]) : null;
+    draw();
+  }
+  function setLevel(c, n) { p[side][c.id] = n; saveProgress(id, { [side]: { [c.id]: n } }); }
+  function right(typo) {
+    setLevel(card, level(card) + 1);
+    active.shift();
+    if (level(card) >= MASTERED) { if (waiting.length) active.push(waiting.shift()); }
+    else active.push(card);
+    phase = typo ? 'typo' : 'right';
+  }
+  function wrong(given) {
+    last = { level: level(card), active: [...active] };
+    miss = given;
+    if (level(card) > 0) setLevel(card, 1);
+    active.shift();
+    active.splice(Math.min(2, active.length), 0, card);
+    phase = 'wrong';
+    draw();
+  }
+  function forgive() {
+    setLevel(card, last.level);
+    active = last.active;
+    right(false);
+    ask();
+  }
+  function pick(text) {
+    if (phase !== 'ask') return;
+    if (text !== card[side]) return wrong(text);
+    right(false); draw();
+    timer = setTimeout(ask, 700);
+  }
+  function submit(text) {
+    if (phase !== 'ask') return ask();        // Enter again skips the short pause
+    if (!text.trim()) return;
+    const twins = set.cards.filter((c) => c[other] === card[other]).map((c) => c[side]);
+    const result = check(text, twins, set.cards.map((c) => c[side]).filter((a) => !twins.includes(a)));
+    if (result === 'no') return wrong(text.trim());
+    right(result === 'typo');
+    draw(text);
+    timer = setTimeout(ask, result === 'typo' ? 2000 : 700);
+  }
+  function setOption(change) {
+    Object.assign(p.opts, change);
+    saveProgress(id, { opts: change });
+    begin();
+  }
+  function header() {
+    const done = set.cards.filter((c) => level(c) >= MASTERED).length;
+    return el('header', { class: 'top stack', style: 'gap:12px' },
+      el('div', { class: 'row', style: 'flex-wrap:nowrap' },
+        el('button', { class: 'icon', 'aria-label': 'Back to your sets', onclick: () => go('') }, icon(CLOSE)),
+        el('span', { class: 'name' }, set.name),
+        el('button', { class: 'quiet', id: 'options', 'aria-expanded': String(open), onclick: () => { open = !open; panel.hidden = !open; document.getElementById('options').setAttribute('aria-expanded', open); } }, 'Options')),
+      el('div', { class: 'row', style: 'flex-wrap:nowrap;gap:16px' }, meter(done, set.cards.length), el('span', { class: 'soft', style: 'flex:none' }, done + ' of ' + set.cards.length + ' mastered')),
+      panel = el('div', { class: 'row', style: 'justify-content:flex-end', hidden: !open },
+        el('button', { class: p.opts.shuffle ? 'on' : '', 'aria-pressed': String(p.opts.shuffle), onclick: () => setOption({ shuffle: !p.opts.shuffle }) }, 'Shuffle: ' + (p.opts.shuffle ? 'on' : 'off')),
+        el('button', { onclick: () => setOption({ side: other }) }, 'Answer with: ' + (side === 't' ? 'term' : 'definition')),
+        sureButton('Start over', 'Erase this progress?', restart, '')));
+  }
+  let panel;
+  function restart() {
+    for (const c of set.cards) p[side][c.id] = 0;
+    saveProgress(id, { [side]: { ...p[side] } });
+    begin();
+  }
+  const word = () => side === 't' ? 'term' : 'definition';
+  const next = (label, action, cls) => el('button', { type: 'button', class: cls, onclick: action }, label);
+
+  function draw(typed = '') {
+    let body, focus;
+    if (phase === 'wrong') {
+      focus = next('Continue', ask, 'main');
+      body = [
+        el('div', { class: 'stack', style: 'gap:20px', role: 'status' },
+          miss && el('div', {}, el('div', { class: 'soft' }, 'Your answer'), el('div', { class: 'bad', style: 'font-size:20px' }, miss)),
+          el('div', {}, el('div', { class: 'soft' }, 'Correct answer'), el('div', { class: 'right', style: 'font-size:' + (isLong(card[side]) ? 21 : 28) + 'px' }, card[side]))),
+        el('div', { class: 'row apart foot' }, miss && kind === 'type' ? next('Count it as correct', forgive, 'quiet') : el('span'), focus)];
+    } else if (kind === 'choice') {
+      body = [el('div', { class: 'stack', style: 'gap:12px' }, options.map((text, k) =>
+          el('button', { class: 'choice' + (phase !== 'ask' && text === card[side] ? ' good' : ''), onclick: () => pick(text) }, el('b', { class: 'keys' }, k + 1), el('span', {}, text)))),
+        el('div', { class: 'row foot' }, phase === 'ask' ? next('Don’t know', () => wrong(''), 'quiet') : el('p', { class: 'right', role: 'status' }, 'Correct'))];
+    } else if (kind === 'self' && phase === 'ask') {
+      focus = next('Show answer', () => { phase = 'reveal'; draw(); }, 'main');
+      body = [el('p', { class: 'soft' }, 'Say the ' + word() + ' to yourself, then check it.'), el('div', { class: 'row foot', style: 'justify-content:flex-end' }, focus)];
+    } else if (kind === 'self') {
+      body = [el('p', { class: 'right', role: 'status', style: 'font-size:21px;font-weight:500' }, card[side]),
+        el('div', { class: 'row apart foot' },
+          next('Missed it (1)', () => { wrong(''); ask(); }, ''), next('Got it (2)', () => { right(false); ask(); }, 'main'))];
+    } else {
+      focus = el('input', { id: 'answer', class: 'answer' + (phase === 'ask' ? '' : ' good'), autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value: typed, readonly: phase !== 'ask' });
+      const box = focus;
+      body = [el('form', { class: 'stack', style: 'gap:16px', onsubmit: (e) => { e.preventDefault(); submit(box.value); } },
+        el('label', { for: 'answer', class: 'soft' }, 'Type the ' + word()), box,
+        el('div', { class: 'row apart foot' }, phase === 'ask'
+          ? [next('Don’t know', () => wrong(''), 'quiet'), el('button', { type: 'submit', class: 'main' }, 'Check')]
+          : el('p', { class: 'right', role: 'status' }, phase === 'typo' ? 'Correct. It’s spelled ' + card[side] : 'Correct')))];
+    }
+    show('learn', header(), el('main', { class: 'middle' }, el('div', { class: 'question stack' }, el('h1', { class: 'ask' }, card[other]), body)));
+    focus?.focus();
+  }
+  function finished() {
+    const cardsButton = el('button', { class: 'main', onclick: () => go('') }, 'Back to your sets');
+    show('learn', header(), el('main', { class: 'middle' }, el('div', { class: 'question stack' },
+      el('h1', { class: 'ask' }, set.cards.length === 1 ? 'You’ve mastered this card' : 'You’ve mastered all ' + set.cards.length + ' cards'),
+      el('div', { class: 'row' }, cardsButton, el('button', { onclick: restart }, 'Study them again'),
+        el('button', { onclick: () => setOption({ side: other }) }, 'Practice the other side')))));
+    cardsButton.focus();
+  }
+  keys = (e) => {
+    if (e.repeat || !active.length || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const n = Number(e.key);
+    if (kind === 'choice' && phase === 'ask' && options[n - 1]) { e.preventDefault(); pick(options[n - 1]); }
+    else if (phase === 'reveal' && n === 1) { e.preventDefault(); wrong(''); ask(); }
+    else if (phase === 'reveal' && n === 2) { e.preventDefault(); right(false); ask(); }
+    else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && phase === 'wrong') { e.preventDefault(); ask(); }
+  };
+  begin();
+}
+
+/* ---------- flashcards ---------- */
+function cards(id) {
+  const set = sets[id], p = progress(id);
+  let order, at = 0, flipped = false, swiped = false, x = 0, y = 0;
+  leave = () => flush('prog/' + id);
+  const arrange = () => { order = p.opts.mix ? shuffled(set.cards) : [...set.cards]; at = 0; flipped = false; };
+  function option(change) { Object.assign(p.opts, change); saveProgress(id, { opts: change }); }
+  const where = el('span', { class: 'soft', style: 'padding-right:8px' });
+  const sideName = el('span', { class: 'soft' });
+  const face = el('span', { class: 'ask', style: 'max-width:640px', 'aria-live': 'polite' });
+  const card = el('button', { class: 'card', onclick: () => { if (!swiped) flip(); swiped = false; } },
+    sideName, face, el('span', { class: 'soft' }, 'Flip'));
+  card.addEventListener('touchstart', (e) => { swiped = false; x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true });
+  card.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); swiped = false; move(dx < 0 ? 1 : -1); }
+  });
+  const mix = el('button', { onclick: () => { option({ mix: !p.opts.mix }); arrange(); draw(); } });
+  function flip() { flipped = !flipped; draw(); }
+  function move(step) { at = (at + step + order.length) % order.length; flipped = false; draw(); }
+  function draw() {
+    // Same direction as Learn: you see the side you're not answering with
+    const showTerm = (p.opts.side === 'd') !== flipped;
+    where.textContent = (at + 1) + ' of ' + order.length;
+    sideName.textContent = showTerm ? 'Term' : 'Definition';
+    face.textContent = order[at][showTerm ? 't' : 'd'];
+    face.style.fontSize = face.textContent.length > 160 ? '22px' : '';
+    mix.textContent = 'Shuffle: ' + (p.opts.mix ? 'on' : 'off');
+    mix.className = p.opts.mix ? 'on' : '';
+    mix.setAttribute('aria-pressed', p.opts.mix);
+  }
+  show('cards',
+    el('header', { class: 'top row', style: 'flex-wrap:nowrap' },
+      el('button', { class: 'icon', 'aria-label': 'Back to your sets', onclick: () => go('') }, icon(CLOSE)),
+      el('h1', { class: 'name' }, set.name), where),
+    el('main', { class: 'middle' }, el('div', { class: 'stack', style: 'width:100%;max-width:800px;margin:0 auto;gap:20px' }, card,
+      el('div', { class: 'row apart' },
+        el('div', { class: 'row' }, mix, el('button', { onclick: () => { option({ side: p.opts.side === 't' ? 'd' : 't' }); flipped = false; draw(); } }, 'Switch sides')),
+        el('div', { class: 'row' },
+          el('button', { 'aria-label': 'Previous card', style: 'width:64px;padding:0;display:grid;place-items:center', onclick: () => move(-1) }, icon(LEFT)),
+          el('button', { class: 'main', 'aria-label': 'Next card', style: 'width:96px;padding:0;display:grid;place-items:center', onclick: () => move(1) }, icon(RIGHT)))),
+      el('p', { class: 'soft keys' }, 'Left and right arrows change cards. Up or down flips.'))));
+  keys = (e) => {
+    const act = { ArrowLeft: () => move(-1), ArrowRight: () => move(1), ArrowUp: flip, ArrowDown: flip }[e.key]
+      || (e.key === ' ' && e.target.tagName !== 'BUTTON' && flip);
+    if (act) { e.preventDefault(); if (!e.repeat) act(); }
+  };
+  arrange(); draw(); card.focus({ preventScroll: true });
+}
+
+start();
+</script>
+</body>
+</html>
